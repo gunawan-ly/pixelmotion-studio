@@ -81,9 +81,11 @@ jobs:
       - name: Run exporter session
         if: ${{ inputs.test_only != true }}
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          QUEUE_URL: https://vps-lyra.tokenkoding.xyz
-          QUEUE_SECRET: ${{ secrets.QUEUE_SECRET }}
+          QUEUE_URL: https://antre.luminarender.my.id
+          QUEUE_SECRET_WORKER: ${{ secrets.QUEUE_SECRET_WORKER_GPU }}
+          ABSENT_HOME: /tmp/AbsentMotion.app
+          EXPORT_QUALITY: '1.0'
+          WORKER_LABEL: Worker Mac
           SESSION_MINUTES: ${{ inputs.minutes || '348' }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
@@ -103,9 +105,9 @@ jobs:
             fi
             export SESSION_MINUTES
           fi
-          WORKER_ID=mac-absent-1 node src/worker.mjs &
+          WORKER_ID=mac-absent-1 DATA_DIR=data-mac-absent-1 MAX_RUNTIME_MINUTES=$((SESSION_MINUTES > 10 ? SESSION_MINUTES - 10 : SESSION_MINUTES)) node src/worker.mjs &
           P1=$!
-          WORKER_ID=mac-absent-2 node src/worker.mjs &
+          WORKER_ID=mac-absent-2 DATA_DIR=data-mac-absent-2 MAX_RUNTIME_MINUTES=$((SESSION_MINUTES > 10 ? SESSION_MINUTES - 10 : SESSION_MINUTES)) node src/worker.mjs &
           P2=$!
           echo "dua worker mac-absent jalan, sesi $SESSION_MINUTES menit"
           wait $P1 $P2

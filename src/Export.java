@@ -60,7 +60,8 @@ public class Export {
                 Class.forName("app.absentmotion.export.SmoothLevel"),
                 Class.forName("app.absentmotion.export.MotionBlur"),
                 int.class, boolean.class, boolean.class, int.class, marker)
-            .newInstance(Integer.parseInt(args[2]), Integer.parseInt(args[3]), enumVal("app.absentmotion.export.Codec", "H264"), 1.0f,
+            .newInstance(Integer.parseInt(args[2]), Integer.parseInt(args[3]), enumVal("app.absentmotion.export.Codec", "H264"),
+                args.length > 4 ? Float.parseFloat(args[4]) : 1.0f,
                 null, 0, 0, null, null, null, null, null, null, 0, false, false, 65524, null);
 
         Class<?> fn1 = Class.forName("kotlin.jvm.functions.Function1");
