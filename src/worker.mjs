@@ -36,7 +36,7 @@ const RESULT_MODE = process.env.RESULT_MODE === 'queue-only' ? 'queue-only' : 'l
 const POLL_MS = Math.max(2, Number(process.env.POLL_SECONDS) || 10) * 1000;
 const MAX_RUNTIME_MS = (Number(process.env.MAX_RUNTIME_MINUTES) || 0) * 60_000;
 const IDLE_EXIT_MS = (Number(process.env.IDLE_EXIT_MINUTES) || 0) * 60_000;
-const DATA = process.env.DATA_DIR || path.resolve('data');
+const DATA = path.resolve(process.env.DATA_DIR || 'data');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // === TAHAP2-MULAI ===
