@@ -5,9 +5,14 @@ on:
       minutes:
         description: session length in minutes
         default: '348'
+      test_only:
+        description: setup and version check only, no workers
+        type: boolean
+        default: false
   schedule:
-    # 06.00, 11.50, dan 17.40 WITA (UTC+8). Tiap run dibatasi
-    # 350 menit sehingga siklus terakhir selesai 23.30 WITA.
+    # 06.00, 11.50, dan 17.40 WITA (UTC+8). Timeout job 360 menit
+    # (maksimum GitHub), sesi worker tetap 348 menit sehingga siklus
+    # terakhir selesai 23.30 WITA.
     - cron: '0 22 * * *'
     - cron: '50 3 * * *'
     - cron: '40 9 * * *'
@@ -17,17 +22,20 @@ concurrency:
 jobs:
   check:
     runs-on: macos-latest
-    timeout-minutes: 350
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Prepare exporter
         run: |
           brew install ffmpeg zip >/dev/null 2>&1 || true
-          curl -fsSL -o /tmp/absent.dmg https://github.com/Comett1225/AbsentMotion/releases/download/v5.6.3/AbsentMotion-5.6.3-macos-arm64.dmg
+          curl -fsSL -o /tmp/absent.dmg https://github.com/Comett1225/AbsentMotion/releases/download/v5.6.5/AbsentMotion-5.6.5-macos-arm64.dmg
           hdiutil attach /tmp/absent.dmg -nobrowse -quiet
           APP=$(ls -d /Volumes/*/AbsentMotion.app | head -1)
           cp -R "$APP" /tmp/AbsentMotion.app
@@ -37,9 +45,41 @@ jobs:
           RES=$(dirname "$(dirname "$RES")")
           echo "ABSENT_RES=$RES" >> "$GITHUB_ENV"
           echo "resources: $RES"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /tmp/AbsentMotion.app/Contents/Info.plist | sed 's/^/AbsentMotion version: /'
           find /tmp/AbsentMotion.app -name '*.jar' | head -3
           javac -cp "$(find /tmp/AbsentMotion.app -name '*.jar' | tr '\n' ':')" -d src src/Export.java && echo compiled
+      # Engine kedua di sesi yang sama. Kegagalan setup ini tidak boleh
+      # mematikan worker exporter, jadi continue-on-error; run uji
+      # (test_only) tetap memeriksa outcome langkah ini.
+      - name: Prepare desktop renderer
+        id: amrender
+        continue-on-error: true
+        run: |
+          uname -m
+          node -v
+          npm init -y >/dev/null
+          curl -fsSL --retry 3 https://am.zervida.my.id/downloads/am-render.tgz -o am-render.tgz
+          npm install ./am-render.tgz
+          node -p "'am-render version: ' + require('./node_modules/am-render/package.json').version"
+          mkdir -p node_modules/am-render/.native/package/dist
+          curl -fsSL --retry 3 https://github.com/monteslu/native-gles/releases/download/v0.7.4/gles.node-v0.7.4-darwin-arm64.tar.gz -o /tmp/gles.tgz
+          tar -xzf /tmp/gles.tgz -C node_modules/am-render/.native/package/dist
+          ls -la node_modules/am-render/.native/package/dist
+          printf '{\n  "backend": "default"\n}\n' > node_modules/am-render/.native/backend.json
+          npx am-render doctor
+      - name: Verify both engines (test only)
+        if: ${{ inputs.test_only == true }}
+        run: |
+          echo "AbsentMotion: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /tmp/AbsentMotion.app/Contents/Info.plist)"
+          echo "am-render setup outcome: ${{ steps.amrender.outcome }}"
+          if [ "${{ steps.amrender.outcome }}" != "success" ]; then
+            echo "setup am-render gagal, lihat log langkah Prepare desktop renderer"
+            exit 1
+          fi
+          node -p "'am-render: ' + require('./node_modules/am-render/package.json').version"
+          echo "dua engine siap, run uji selesai tanpa worker"
       - name: Run exporter session
+        if: ${{ inputs.test_only != true }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           QUEUE_URL: https://vps-lyra.tokenkoding.xyz
